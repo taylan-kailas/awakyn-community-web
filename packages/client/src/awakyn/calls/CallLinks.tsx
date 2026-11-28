@@ -32,6 +32,8 @@ const COPY = {
   removing: "Deleting…",
   removed: "Deleted",
   none: "No call rooms yet.",
+  tryAgain: "Try again",
+  loading: "Loading…",
 };
 
 /** Taylan's call rooms: make one, copy its link, replace or switch off the link, delete it. */
@@ -41,6 +43,20 @@ export function CallLinks() {
   const [rooms, { mutate, refetch }] = createResource(async () => (await gateway.callRooms(token())).rooms);
   const [name, setName] = createSignal("");
   const address = appAddress(location.origin, import.meta.env.BASE_URL);
+  // Reading a resource that failed throws, which would blank the whole page.
+  const loadedRooms = () => (rooms.error ? undefined : rooms());
+
+  // The list appearing is the success; a failure stays as the message above the button.
+  const [reloading, setReloading] = createSignal(false);
+  async function reload() {
+    if (reloading()) return;
+    setReloading(true);
+    try {
+      await refetch();
+    } finally {
+      setReloading(false);
+    }
+  }
 
   const replace = (room: CallRoom) => mutate((all) => all?.map((r) => (r.id === room.id ? room : r)));
 
@@ -76,12 +92,16 @@ export function CallLinks() {
         <span role="status" style={{ color: "var(--md-sys-color-error)" }}>
           {(rooms.error as Error).message}
         </span>
-        <ActionButton label="Try again" working="Loading…" done="Loaded" run={refetch as () => Promise<unknown>} />
+        <div>
+          <Button variant="tonal" isDisabled={reloading()} onPress={reload}>
+            {reloading() ? COPY.loading : COPY.tryAgain}
+          </Button>
+        </div>
       </Show>
-      <Show when={rooms() && rooms()!.length === 0}>
+      <Show when={loadedRooms()?.length === 0}>
         <Text>{COPY.none}</Text>
       </Show>
-      <For each={rooms()}>
+      <For each={loadedRooms()}>
         {(room) => (
           <RoomRow
             room={room}

@@ -11,6 +11,7 @@ const COPY = {
   title: "Keep your account",
   body: "You joined with just a name, so this account lives in this browser. Connect Google to keep it everywhere.",
   kept: "Your account is kept with Google. Next time, sign in with Google.",
+  signInAgain: "Please sign in again.",
 };
 
 /** For guests: connect Google so the account (name, messages) can be signed in to anywhere. */
@@ -20,8 +21,10 @@ export function KeepAccount() {
   const userId = () => state.auth.getSession()?.userId;
 
   async function keep(idToken: string) {
-    await gateway.googleLink(idToken, state.auth.getSession()!.token);
-    await refreshGuests();
+    const token = state.auth.getSession()?.token;
+    if (!token) throw new Error(COPY.signInAgain);
+    await gateway.googleLink(idToken, token);
+    await refreshGuests(token);
     setKept(true);
   }
 

@@ -1,12 +1,16 @@
 import { createSignal } from "solid-js";
 
 import { Lotus } from "./Lotus";
+import type { OfflineReason } from "./reachability";
 import { stoatThemeVariables } from "./theme/stoatVariables";
 import { AWAKYN_THEME } from "./theme/tokens";
 
 const COPY = {
   heading: "The community is offline right now",
-  body: "It's back when Taylan's computer is on. Try again in a little while.",
+  body: {
+    Unreachable: "It's back when Taylan's computer is on. Try again in a little while.",
+    NotAnswering: "Taylan's computer is on, but the community isn't answering yet. Try again in a little while.",
+  } satisfies Record<OfflineReason, string>,
   retry: "Try again",
   retrying: "Trying…",
   stillOffline: "Still offline",
@@ -15,9 +19,10 @@ const LOTUS_SIZE = 72;
 
 /**
  * Shown instead of the app when the community's server can't be reached
- * (Taylan's PC is off). `onRetry` resolves once the app is reachable again.
+ * (Taylan's PC is off) or isn't answering (`reason`). `onRetry` answers
+ * whether the app could connect this time.
  */
-export function OfflineScreen(props: { onRetry: () => Promise<void> }) {
+export function OfflineScreen(props: { reason: OfflineReason; onRetry: () => Promise<boolean> }) {
   // This screen shows before the app's settings and colours load, so it
   // paints the theme itself, following the device's light/dark setting.
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -29,9 +34,7 @@ export function OfflineScreen(props: { onRetry: () => Promise<void> }) {
     setBusy(true);
     setStillOffline(false);
     try {
-      await props.onRetry();
-    } catch {
-      setStillOffline(true);
+      setStillOffline(!(await props.onRetry()));
     } finally {
       setBusy(false);
     }
@@ -55,7 +58,7 @@ export function OfflineScreen(props: { onRetry: () => Promise<void> }) {
       `}</style>
       <Lotus size={LOTUS_SIZE} />
       <h1>{COPY.heading}</h1>
-      <p>{COPY.body}</p>
+      <p>{COPY.body[props.reason]}</p>
       <button type="button" disabled={busy()} aria-busy={busy()} onClick={retry}>
         {busy() ? COPY.retrying : COPY.retry}
       </button>

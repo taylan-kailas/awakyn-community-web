@@ -9,13 +9,14 @@ import { appAddress } from "../appAddress";
 import { gateway } from "../gatewayClient";
 import { destination } from "../join/joinFlow";
 import { setPendingCall } from "../join/pendingCall";
+import { waitUntil } from "../waitUntil";
 import { callLink, quickRoomName } from "./callLinks";
+import { makeQuickCallRoom } from "./quickCall";
 
 const COPY = {
   label: "New call link",
   working: "Making link…",
   done: "Link copied",
-  notCopied: "Couldn't copy the link, so the room wasn't kept. Please try again.",
 };
 const TEXT_TYPE = "text/plain";
 // The new room reaches the app over its live connection; after this, open it anyway.
@@ -41,25 +42,25 @@ export function QuickCallLink() {
   const address = appAddress(location.origin, import.meta.env.BASE_URL);
 
   async function arrive(channelId: string) {
-    for (let waited = 0; !client().channels.has(channelId) && waited < ARRIVAL_WAIT_MS; waited += ARRIVAL_POLL_MS) {
-      await new Promise((done) => setTimeout(done, ARRIVAL_POLL_MS));
-    }
-    setPendingCall(channelId);
+    const outcome = await waitUntil(() => client().channels.has(channelId), {
+      timeoutMs: ARRIVAL_WAIT_MS,
+      pollMs: ARRIVAL_POLL_MS,
+    });
+    // Only a room the app has loaded can be joined; otherwise just open it.
+    if (outcome === "arrived") setPendingCall(channelId);
     navigate(destination({ type: "Group", channelId }));
   }
 
+  // Done once the link is copied; opening the room and its call follows on its own.
   async function start() {
     const token = state.auth.getSession()!.token;
-    const room = gateway.createCallRoom(token, quickRoomName(Date.now()));
-    const copied = copyWhenReady(room.then((r) => callLink(address, r.code!)));
-    const [made, copy] = await Promise.allSettled([room, copied]);
-    if (made.status === "rejected") throw made.reason;
-    if (copy.status === "rejected") {
-      console.error("Couldn't copy the call link:", copy.reason);
-      await gateway.deleteCallRoom(token, made.value.id);
-      throw new Error(COPY.notCopied);
-    }
-    await arrive(made.value.id);
+    const room = await makeQuickCallRoom({
+      create: () => gateway.createCallRoom(token, quickRoomName(Date.now())),
+      copy: copyWhenReady,
+      remove: (id) => gateway.deleteCallRoom(token, id),
+      linkFor: (made) => callLink(address, made.code!),
+    });
+    void arrive(room.id);
   }
 
   return (

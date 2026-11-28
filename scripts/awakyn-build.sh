@@ -37,8 +37,39 @@ $PNPM --filter client exec vite build
 rm -rf out
 mkdir -p out
 cp -r packages/client/dist "out/$APP_PATH"
-# Vercel serves real files first; every other path under the app opens the app.
+# Hosting settings. Vercel serves real files first; every other path under the
+# app opens the app, except under assets/, where a missing file is a plain 404
+# (an old page asking for a file that's gone must not get the app instead).
+# Built files have content-named addresses, so browsers keep them for a year;
+# the page and the service worker are always re-checked so updates arrive.
+# Camera, microphone and screen sharing stay allowed for calls. These headers
+# reach visitors through awakyn.one's forwarding (awakyn-website-v2/next.config.ts
+# passes the app's own headers through and adds none of its own here).
+# "(/.*)?" rather than ":path*", which misses the bare "/$APP_PATH/" the site forwards to.
 cat > out/vercel.json <<JSON
-{ "rewrites": [{ "source": "/$APP_PATH/:path*", "destination": "/$APP_PATH/index.html" }] }
+{
+  "rewrites": [
+    { "source": "/$APP_PATH(/(?!assets/).*)?", "destination": "/$APP_PATH/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/$APP_PATH(/.*)?",
+      "headers": [
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Content-Security-Policy", "value": "frame-ancestors 'self'" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(self), display-capture=(self)" },
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    },
+    {
+      "source": "/$APP_PATH/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ]
+}
 JSON
+node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' out/vercel.json \
+  || { echo "out/vercel.json isn't valid JSON." >&2; exit 1; }
 echo "Built into out/$APP_PATH for $ORIGIN"

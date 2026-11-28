@@ -16,7 +16,12 @@ import { LoadingScreen, useSnackbar } from "@revolt/ui";
 
 import Instance, { _newClient } from "./Instance";
 import { OfflineScreen } from "../../src/awakyn/OfflineScreen";
-import { CONNECT_TIMEOUT_MS, isUnreachable, withTimeout } from "../../src/awakyn/reachability";
+import {
+  CONNECT_TIMEOUT_MS,
+  offlineReason,
+  type OfflineReason,
+  withTimeout,
+} from "../../src/awakyn/reachability";
 
 export const StoatOrigin = new URL(`https://${STOAT_HOST}`).origin;
 export const DefaultURL = new URL(`https://${CONFIGURATION.DEFAULT_HOST}`);
@@ -52,9 +57,10 @@ export function InstanceContext(props: { children?: JSXElement }) {
     if (appLoadedOnce) nav(-1);
   }
 
-  // Awakyn: an unreachable server (Taylan's PC off) shows the offline screen,
-  // whose "Try again" re-runs this connect step.
-  const [offline, setOffline] = createSignal(false);
+  // Awakyn: an unreachable server (Taylan's PC off), or one that answers with
+  // a failure (the PC on but the server on it down), shows the offline
+  // screen, whose "Try again" re-runs this connect step.
+  const [offline, setOffline] = createSignal<OfflineReason>();
 
   async function connect() {
     const appCfg: AppConfig = host
@@ -64,7 +70,20 @@ export function InstanceContext(props: { children?: JSXElement }) {
     const cli = _newClient(appCfg.api);
     await withTimeout(cli.initConfig(), CONNECT_TIMEOUT_MS);
     setInst(new Instance(appCfg, cli, host, nav));
-    setOffline(false);
+    setOffline(undefined);
+  }
+
+  /** Connects; otherwise shows why (the offline screen when the community is down, an error otherwise). */
+  async function tryConnect(): Promise<boolean> {
+    try {
+      await connect();
+      return true;
+    } catch (e) {
+      const reason = offlineReason(e);
+      setOffline(reason ?? undefined);
+      if (!reason) onError(e);
+      return false;
+    }
   }
 
   (async () => {
@@ -73,12 +92,7 @@ export function InstanceContext(props: { children?: JSXElement }) {
     // Replace with `if (host === DefaultHost)` when ready
     if (host) return nav(Instance.relPath(), { replace: true });
 
-    try {
-      await connect();
-    } catch (e) {
-      if (isUnreachable(e)) setOffline(true);
-      else onError(e);
-    }
+    await tryConnect();
     appLoadedOnce = true;
   })();
 
@@ -99,7 +113,7 @@ export function InstanceContext(props: { children?: JSXElement }) {
             <LoadingScreen isStoat={(host || DefaultHost) === STOAT_HOST} />
           }
         >
-          <OfflineScreen onRetry={connect} />
+          <OfflineScreen reason={offline()!} onRetry={tryConnect} />
         </Show>
       }
     >

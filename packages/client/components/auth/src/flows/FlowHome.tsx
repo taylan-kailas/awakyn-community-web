@@ -13,7 +13,7 @@ import { useState } from "@revolt/state";
 import { BRAND } from "../../../../src/awakyn/brand";
 import { Wordmark } from "../../../../src/awakyn/Wordmark";
 import { GoogleButton } from "../../../../src/awakyn/GoogleButton";
-import { signInWithToken } from "../../../../src/awakyn/googleSignIn";
+import { signInWithToken } from "../../../../src/awakyn/signInWithToken";
 
 /**
  * Flow for logging into an account

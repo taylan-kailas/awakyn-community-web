@@ -10,6 +10,11 @@ export type JoinTarget = { type: "Server"; serverId: string; channelId?: string 
 export type InvitePreview = { type: "Server" | "Group"; name: string; guestsAllowed: boolean; target: JoinTarget };
 export type Joined = { session: GatewaySession; target?: JoinTarget };
 export type CallRoom = { id: string; name: string; code: string | null; createdAt: number };
+type Item = { _id: string };
+/** What Stoat answers on joining: the room (or community) and who's in it. */
+export type StoatJoinAnswer = { type: string; channel?: Item; server?: Item; channels?: Item[]; users?: Item[] };
+/** A signed-in join: where it lands, and Stoat's answer (null when already a member). */
+export type MemberJoin = { target: JoinTarget; joined: StoatJoinAnswer | null };
 
 const UNREACHABLE = "Couldn't reach the community. Try again in a moment.";
 const FAILED = "Something went wrong. Please try again.";
@@ -56,7 +61,8 @@ export function createGateway(baseUrl: string, send: typeof fetch = fetch) {
     guestJoin: (code: string, name: string) => ask<Joined>("/guest/join", { code, name }),
     googleSignIn: (idToken: string, code?: string) => ask<Joined>("/google/signin", { idToken, code }),
     googleLink: (idToken: string, sessionToken: string) => ask<{ ok: true }>("/google/link", { idToken }, sessionToken),
-    guests: () => ask<{ userIds: string[] }>("/guests"),
+    join: (sessionToken: string, code: string) => ask<MemberJoin>("/join", { code }, sessionToken),
+    guests: (sessionToken: string) => ask<{ userIds: string[] }>("/guests", undefined, sessionToken),
     callRooms: (token: string) => ask<{ rooms: CallRoom[] }>("/calls", undefined, token),
     createCallRoom: (token: string, name: string) => ask<CallRoom>("/calls", { name }, token),
     freshCallLink: (token: string, id: string) => ask<CallRoom>(`/calls/${encodeURIComponent(id)}/fresh-link`, {}, token),

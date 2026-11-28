@@ -14,6 +14,8 @@ import { Avatar, iconSize } from "@revolt/ui";
 import { Invite } from "@revolt/ui/components/features/messaging/elements/Invite";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
+import { appHref, appLinkTarget } from "../../../src/awakyn/appLinks";
+
 import MdChat from "@material-design-icons/svg/outlined/chat.svg?component-solid";
 import MdChevronRight from "@material-design-icons/svg/outlined/chevron_right.svg?component-solid";
 import MdPeople from "@material-design-icons/svg/outlined/people.svg?component-solid";
@@ -44,22 +46,6 @@ const internalLink = cva({
     background: "var(--md-sys-color-primary)",
   },
 });
-
-function inAppScope(link: URL, root: string): boolean {
-  return (
-    [
-      root,
-      "https://stoat.chat",
-      "https://beta.stoat.chat",
-      "https://old.stoat.chat",
-      "https://revolt.chat",
-      "https://app.revolt.chat",
-    ].includes(link.origin) &&
-    /\/(i|app|home|pwa|dev|invite|bot|messages|server|channel)\/?/.test(
-      link.pathname,
-    )
-  );
-}
 
 export function RenderAnchor(
   props: { disabled?: boolean } & JSX.AnchorHTMLAttributes<HTMLAnchorElement>,
@@ -93,34 +79,39 @@ export function RenderAnchor(
     }
 
     // Remap discover links to native links
+    // Awakyn: instance.origin is the app's full address, folder included.
     if (url.origin === "https://rvlt.gg" || url.origin === "https://stt.gg") {
       if (/^\/[\w\d]+$/.test(url.pathname)) {
-        url = new URL(`/invite${url.pathname}`, instance.origin);
+        url = new URL(appHref(instance.origin, `/invite${url.pathname}`));
       } else if (url.pathname.startsWith("/discover")) {
-        url = new URL(url.pathname, instance.origin);
+        url = new URL(appHref(instance.origin, url.pathname));
       }
     }
 
     // Determine whether it's in our scope
-    if (inAppScope(url, instance.origin)) {
+    const inApp = appLinkTarget(url, instance.origin);
+    if (inApp) {
       const client = useClient(),
-        params = paramsFromPathname(url.pathname);
+        params = paramsFromPathname(inApp.path);
 
-      params.host ||= STOAT_HOST;
+      params.host ||= inApp.ownInstance
+        ? instance.host || DefaultHost
+        : STOAT_HOST;
       const remote = params.host !== (instance.host || DefaultHost);
+      const remoteHost = remote ? params.host : undefined;
 
       if (params.exactChannel) {
         const channel = () => client().channels.get(params.channelId!);
         const internalUrl = () =>
-          new URL(
-            `/i/${params.host}` +
-              (channel()?.serverId ? `/server/${channel()!.serverId}` : "") +
+          appHref(
+            instance.origin,
+            (channel()?.serverId ? `/server/${channel()!.serverId}` : "") +
               `/channel/${params.channelId}` +
               (params.exactMessage && params.messageId
                 ? `/${params.messageId}`
                 : ""),
-            location.origin,
-          ).href;
+            remoteHost,
+          );
 
         return (
           <Show
@@ -136,6 +127,7 @@ export function RenderAnchor(
               class={internalLink()}
               disabled={props.disabled}
               href={internalUrl()}
+              dest={internalUrl()}
             >
               <Symbol>tag</Symbol>
               {remote ? <Trans>Remote Channel</Trans> : channel()!.name}
@@ -151,10 +143,7 @@ export function RenderAnchor(
       } else if (params.exactServer) {
         const server = () => client().servers.get(params.serverId!);
         const internalUrl = () =>
-          new URL(
-            `/i/${params.host}/server/${params.serverId}`,
-            location.origin,
-          ).href;
+          appHref(instance.origin, `/server/${params.serverId}`, remoteHost);
 
         return (
           <Show
@@ -170,6 +159,7 @@ export function RenderAnchor(
               class={internalLink()}
               disabled={props.disabled}
               href={internalUrl()}
+              dest={internalUrl()}
             >
               {remote ? (
                 <>
@@ -194,8 +184,7 @@ export function RenderAnchor(
       ) {
         return <Invite code={params.inviteId} />;
       } else {
-        const internalUrl = () =>
-          new URL(url.pathname, location.origin).toString();
+        const internalUrl = () => appHref(instance.origin, inApp.path);
 
         return (
           <LinkComponent
@@ -203,6 +192,7 @@ export function RenderAnchor(
             class={link()}
             disabled={localProps.disabled}
             href={internalUrl()}
+            dest={internalUrl()}
           />
         );
       }

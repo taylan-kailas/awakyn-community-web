@@ -79,3 +79,36 @@ test("call room requests carry the owner's session", async () => {
     ["https://g/calls/r1", "DELETE", null, "t"],
   ]);
 });
+
+test("joining an invite while signed in goes through the gateway with the member's session", async () => {
+  const seen: [string, string, string | null, string | undefined][] = [];
+  const target = { type: "Server", serverId: "srv" };
+  const gateway = createGateway("https://g", async (url, init) => {
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    seen.push([String(url), init?.method ?? "GET", (init?.body as string) ?? null, headers["x-session-token"]]);
+    return answer(200, { target, joined: null });
+  });
+  const result = await gateway.join("session-token", "code1");
+  assert.deepEqual(seen, [["https://g/join", "POST", JSON.stringify({ code: "code1" }), "session-token"]]);
+  assert.deepEqual(result, { target, joined: null });
+});
+
+test("a refused join carries the gateway's own sentence", async () => {
+  const gateway = createGateway("https://g", async () =>
+    answer(403, { error: "MembersOnly", message: "Keep your account with Google to join the community." }),
+  );
+  await assert.rejects(gateway.join("t", "code1"), {
+    code: "MembersOnly",
+    message: "Keep your account with Google to join the community.",
+  });
+});
+
+test("asking who is a guest carries the session", async () => {
+  const tokens: (string | undefined)[] = [];
+  const gateway = createGateway("https://g", async (_url, init) => {
+    tokens.push(((init?.headers ?? {}) as Record<string, string>)["x-session-token"]);
+    return answer(200, { userIds: ["u1"] });
+  });
+  assert.deepEqual(await gateway.guests("session-token"), { userIds: ["u1"] });
+  assert.deepEqual(tokens, ["session-token"]);
+});

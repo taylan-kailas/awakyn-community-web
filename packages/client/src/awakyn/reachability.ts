@@ -27,3 +27,19 @@ export function withTimeout<T>(step: Promise<T>, ms: number): Promise<T> {
     );
   });
 }
+
+/** Why the community can't be used: no connection at all, or its server answered with a failure. */
+export type OfflineReason = "Unreachable" | "NotAnswering";
+
+/**
+ * Whether loading the community's settings failed because the community is
+ * down (null: a problem in the app itself). Stoat's API library throws a
+ * failed answer's text rather than an Error, e.g. the tunnel's "Bad Gateway"
+ * when Taylan's PC is on but the server on it isn't; an answer that isn't
+ * the settings at all can't be read (SyntaxError).
+ */
+export function offlineReason(error: unknown): OfflineReason | null {
+  if (isUnreachable(error)) return "Unreachable";
+  if (!(error instanceof Error) || error instanceof SyntaxError) return "NotAnswering";
+  return null;
+}
