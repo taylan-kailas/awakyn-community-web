@@ -41,7 +41,9 @@ export default defineConfig({
       strategies: "injectManifest",
       injectManifest: {
         maximumFileSizeToCacheInBytes: 8000000,
-        globPatterns: ["**/*.{js,css,html}", "**/material-symbols-*.woff2"],
+        // The icon font is fetched here in the background rather than preloaded
+        // by the page (see fontpreload.plugin.ts); only the outlined style is used.
+        globPatterns: ["**/*.{js,css,html}", "**/material-symbols-outlined-*.woff2"],
       },
       devOptions: {
         enabled: true,

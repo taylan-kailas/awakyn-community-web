@@ -24,9 +24,10 @@ interface Props {
    */
   opticalSize?: number | "auto";
   /**
-   * The type of symbol to use. This can be "outlined", "rounded", or "sharp". Defaults to "outlined".
+   * The type of symbol to use. Awakyn ships only the "outlined" icon font
+   * (src/index.tsx); "rounded" and "sharp" would need their own multi-MB fonts.
    */
-  type?: "outlined" | "rounded" | "sharp";
+  type?: "outlined";
   /**
    * The weight of the symbol, which adjusts the thickness of the lines. This can be a number between 100 and 700.
    */

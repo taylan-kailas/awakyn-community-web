@@ -2,39 +2,38 @@ import { createSignal, onMount, Show } from "solid-js";
 
 import { Button, Column } from "@revolt/ui";
 
-import { signInWithGoogle, takeRedirectResult } from "./google";
+import { prepareGoogleSignIn, signInWithGoogle } from "./google";
 
 const LABEL = "Continue with Google";
 
 /**
  * Runs Google sign-in and hands the token to `onToken` (sign in, or keep a
  * guest's account), showing it's working and any problem in plain words.
- * Also finishes a sign-in that went via Google's own page (browsers that
- * block the pop-up) when this page loads again — so use one per page.
  */
 export function GoogleButton(props: { onToken: (idToken: string) => Promise<void>; variant?: "filled" | "tonal" }) {
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string>();
 
-  async function run(getToken: () => Promise<string | "redirecting" | null>) {
+  // Ready before the press, so Google's window opens as part of it. A failure
+  // here isn't shown yet: pressing tries again and shows the problem then.
+  onMount(() => prepareGoogleSignIn().catch(() => undefined));
+
+  async function signIn() {
     setBusy(true);
     setProblem(undefined);
     try {
-      const token = await getToken();
-      if (token === "redirecting") return; // stays busy while the page leaves for Google
+      const token = await signInWithGoogle();
       if (token) await props.onToken(token);
-      setBusy(false);
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
+    } finally {
       setBusy(false);
     }
   }
 
-  onMount(() => run(takeRedirectResult));
-
   return (
     <Column style={{ width: "100%" }}>
-      <Button variant={props.variant ?? "filled"} isDisabled={busy()} onPress={() => run(signInWithGoogle)}>
+      <Button variant={props.variant ?? "filled"} isDisabled={busy()} onPress={signIn}>
         {LABEL}
       </Button>
       <Show when={problem()}>

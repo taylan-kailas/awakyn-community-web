@@ -53,7 +53,8 @@ export {
 } from "./Snackbar";
 export { Switch } from "./Switch";
 export { Text, typography } from "./Text";
-export { TextEditor } from "./TextEditor";
+// Awakyn: ./TextEditor (the old ProseMirror editor) is unused and left out on
+// purpose: exporting it pulled CodeMirror into the app's first download.
 export { TextField } from "./TextField";
 export { Unreads } from "./Unreads";
 export { UserStatus } from "./UserStatus";

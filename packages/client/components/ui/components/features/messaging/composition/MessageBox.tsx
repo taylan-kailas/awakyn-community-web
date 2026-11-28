@@ -7,7 +7,7 @@ import { styled } from "styled-system/jsx";
 import { Row } from "@revolt/ui";
 import { AutoCompleteSearchSpace } from "@revolt/ui/components/utils/autoComplete";
 
-import { TextEditor2 } from "../../texteditor/TextEditor2";
+import { TextEditor2 } from "../../texteditor/LazyTextEditor2";
 
 interface Props {
   /**

@@ -1,30 +1,35 @@
 /**
  * "Continue with Google" through Firebase project awakyn, the sign-in every
  * Awakyn app shares. Gives back a Google sign-in token for the gateway.
- * A blocked pop-up falls back to a full-page redirect.
+ *
+ * Firebase is only downloaded on screens that show the Google button, not with
+ * the app itself. The button calls `prepareGoogleSignIn` as soon as it appears,
+ * so by the time someone presses it Firebase is loaded and set up, and Google's
+ * window opens straight from the press (browsers block pop-ups opened later).
  */
-import { initializeApp, type FirebaseApp } from "firebase/app";
-import {
-  getAuth,
-  getRedirectResult,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signInWithRedirect,
-  type Auth,
-} from "firebase/auth";
+import type { Auth, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 
-// The browser wouldn't open Google's window: go via Google's page instead.
-const REDIRECT_FALLBACK_CODES = ["auth/popup-blocked", "auth/operation-not-supported-in-this-environment"];
 // The person closed Google's window (or pressed twice): not an error, just "not now".
 const CANCELLED_CODES = ["auth/popup-closed-by-user", "auth/cancelled-popup-request"];
+const POPUP_BLOCKED_CODE = "auth/popup-blocked";
 const NOT_SET_UP = "Google sign-in isn't set up for this app yet.";
 const DID_NOT_FINISH = "Google sign-in didn't finish. Please try again.";
-const SIGNED_OUT_OF_GOOGLE = "Google sign-in was cancelled.";
+const COULD_NOT_LOAD = "Google sign-in couldn't load. Check your connection and try again.";
 
-let auth: Auth | null = null;
+/**
+ * Google's window is a pop-up on purpose: the full-page alternative signs in on
+ * Firebase's own address, which Safari's privacy rules stop from handing the
+ * result back to this site, so it would fail there.
+ */
+function popupBlockedMessage(): string {
+  return `Your browser blocked Google's sign-in window. Allow pop-ups for ${window.location.hostname} and try again.`;
+}
 
-function firebaseAuth(): Auth {
-  if (auth) return auth;
+type GoogleSignIn = { auth: Auth; signInWithPopup: typeof signInWithPopup; provider: GoogleAuthProvider };
+
+let loading: Promise<GoogleSignIn> | null = null;
+
+async function loadGoogleSignIn(): Promise<GoogleSignIn> {
   const config = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -32,41 +37,42 @@ function firebaseAuth(): Auth {
     appId: import.meta.env.VITE_FIREBASE_APP_ID,
   };
   if (!config.apiKey || !config.projectId) throw new Error(NOT_SET_UP);
-  const app: FirebaseApp = initializeApp(config);
-  auth = getAuth(app);
-  return auth;
+  const [{ initializeApp }, { getAuth, GoogleAuthProvider, signInWithPopup }] = await Promise.all([
+    import("firebase/app"),
+    import("firebase/auth"),
+  ]).catch((error: unknown) => {
+    console.error("Couldn't download Google sign-in:", error);
+    throw new Error(COULD_NOT_LOAD);
+  });
+  // getAuth also gets Google's window ready ahead of time on Safari and phones,
+  // which is what lets it open within the press there.
+  const auth = getAuth(initializeApp(config));
+  return { auth, signInWithPopup, provider: new GoogleAuthProvider() };
+}
+
+/** Starts downloading and setting up Google sign-in; safe to call many times. */
+export function prepareGoogleSignIn(): Promise<GoogleSignIn> {
+  loading ??= loadGoogleSignIn().catch((error: unknown) => {
+    loading = null; // let the next press try the download again
+    throw error;
+  });
+  return loading;
 }
 
 function errorCode(error: unknown): string {
   return (error as { code?: string })?.code ?? "";
 }
 
-/** Signs in with Google: a token, "redirecting" when the page is leaving for Google, or null if cancelled. */
-export async function signInWithGoogle(): Promise<string | "redirecting" | null> {
-  const firebase = firebaseAuth();
-  const provider = new GoogleAuthProvider();
+/** Signs in with Google's pop-up: a token, or null if the person closed it. */
+export async function signInWithGoogle(): Promise<string | null> {
+  const { auth, signInWithPopup, provider } = await prepareGoogleSignIn();
   try {
-    const { user } = await signInWithPopup(firebase, provider);
+    const { user } = await signInWithPopup(auth, provider);
     return await user.getIdToken();
   } catch (error) {
     if (CANCELLED_CODES.includes(errorCode(error))) return null;
-    if (!REDIRECT_FALLBACK_CODES.includes(errorCode(error))) {
-      console.error("Google sign-in failed:", error);
-      throw new Error(DID_NOT_FINISH);
-    }
-  }
-  await signInWithRedirect(firebase, provider);
-  return "redirecting";
-}
-
-/** After coming back from Google's page: its token, or null when nobody went. */
-export async function takeRedirectResult(): Promise<string | null> {
-  if (!import.meta.env.VITE_FIREBASE_API_KEY) return null;
-  try {
-    const result = await getRedirectResult(firebaseAuth());
-    return result ? await result.user.getIdToken() : null;
-  } catch (error) {
-    console.error("Google sign-in (redirect) failed:", error);
-    throw new Error(errorCode(error) === "auth/user-cancelled" ? SIGNED_OUT_OF_GOOGLE : DID_NOT_FINISH);
+    if (errorCode(error) === POPUP_BLOCKED_CODE) throw new Error(popupBlockedMessage());
+    console.error("Google sign-in failed:", error);
+    throw new Error(DID_NOT_FINISH);
   }
 }

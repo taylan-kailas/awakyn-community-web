@@ -24,7 +24,7 @@ import {
   TextField,
   typography,
 } from "../design";
-import { TextEditor2 } from "../features/texteditor/TextEditor2";
+import { TextEditor2 } from "../features/texteditor/LazyTextEditor2";
 import { Column, Row } from "../layout";
 
 import { useError } from "@revolt/i18n";

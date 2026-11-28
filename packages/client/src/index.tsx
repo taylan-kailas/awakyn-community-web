@@ -9,7 +9,8 @@ import { render } from "solid-js/web";
 import { attachDevtoolsOverlay } from "@solid-devtools/overlay";
 import { Navigate, Route, Router, useParams } from "@solidjs/router";
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
-import "material-symbols";
+// Only the outlined style is used (Symbol.tsx); the full package adds ~8 MB of unused rounded/sharp fonts.
+import "material-symbols/outlined.css";
 import "mdui/mdui.css";
 import { PublicBot } from "stoat.js";
 
@@ -40,7 +41,7 @@ import { CommunityHome } from "./awakyn/CommunityHome";
 import { keepLinksInsideBasePath } from "./awakyn/basePathLinks";
 import { JoinPage } from "./awakyn/join/JoinPage";
 import { DIRECT_MESSAGES_PATH } from "./awakyn/paths";
-import { loadThemeFont } from "./awakyn/theme/loadThemeFont";
+import "./awakyn/theme/fonts/hanken-grotesk.css";
 import { loadPressFeedback } from "./awakyn/theme/pressFeedback";
 import { AWAKYN_THEME } from "./awakyn/theme/tokens";
 import "./index.css";
@@ -166,7 +167,6 @@ const snackbarCtrl = new SnackbarController();
 // build time), so reloading or sharing a link opens the app again.
 const routerBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 keepLinksInsideBasePath(routerBase);
-loadThemeFont();
 loadPressFeedback(AWAKYN_THEME);
 
 render(

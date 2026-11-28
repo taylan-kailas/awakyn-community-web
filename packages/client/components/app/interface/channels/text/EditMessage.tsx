@@ -10,7 +10,7 @@ import { KeybindAction, createKeybind } from "@revolt/keybinds";
 import { useModals } from "@revolt/modal";
 import { useState } from "@revolt/state";
 import { Text } from "@revolt/ui";
-import { TextEditor2 } from "@revolt/ui/components/features/texteditor/TextEditor2";
+import { TextEditor2 } from "@revolt/ui/components/features/texteditor/LazyTextEditor2";
 import { useSearchSpace } from "@revolt/ui/components/utils/autoComplete";
 
 export function EditMessage(props: { message: Message }) {
