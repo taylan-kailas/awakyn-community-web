@@ -79,7 +79,8 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
       echoCancellation: true,
       noiseSupression: "enhanced",
       autoGainControl: true,
-      screenShareQuality: "low",
+      // Awakyn: screen share starts sharp.
+      screenShareQuality: "high",
       screenShareQualityAsk: true,
       screenShareAudio: true,
       inputVolume: 1.0,

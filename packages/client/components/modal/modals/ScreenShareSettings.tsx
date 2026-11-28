@@ -7,6 +7,8 @@ import { Column, Dialog, DialogProps, Form2 } from "@revolt/ui";
 import { VideoTrack } from "solid-livekit-components";
 
 import { Show } from "solid-js";
+
+import { DEFAULT_SCREEN_SHARE_CHOICE } from "../../../src/awakyn/calls/screenShareQualities";
 import { Modals } from "../types";
 
 export function ScreenShareSettingsModal(
@@ -17,7 +19,7 @@ export function ScreenShareSettingsModal(
 
   const group = createFormGroup({
     qualityName: createFormControl<ScreenShareQualityName>(
-      voice.screenShareQuality || "low",
+      voice.screenShareQuality || DEFAULT_SCREEN_SHARE_CHOICE,
       { required: true },
     ),
     audio: createFormControl(props.audio && voice.screenShareAudio, {

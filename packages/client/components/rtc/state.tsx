@@ -18,7 +18,6 @@ import {
   LocalTrackPublication,
   Room,
   ScreenShareCaptureOptions,
-  ScreenSharePresets,
   Track,
   VideoEncoding,
   VideoPresets,
@@ -35,6 +34,13 @@ import {
   Voice as VoiceSettings,
 } from "@revolt/state/stores/Voice";
 import { VoiceCallCardContext } from "@revolt/ui/components/features/voice/callCard/VoiceCallCard";
+
+import {
+  captureLimits,
+  DEFAULT_SCREEN_SHARE_CHOICE,
+  screenShareQualities,
+  type VideoLimit,
+} from "../../src/awakyn/calls/screenShareQualities";
 
 import { Device, useDevice } from "@revolt/common";
 import { InRoom } from "./components/InRoom";
@@ -54,6 +60,7 @@ type ScreenShareQuality = Required<
   name: ScreenShareQualityName;
   fullName: string;
   encoding: VideoEncoding;
+  degradationPreference: RTCDegradationPreference;
 };
 
 class Voice {
@@ -227,7 +234,8 @@ class Voice {
       },
       publishDefaults: {
         videoEncoding: VideoPresets.h720.encoding,
-        screenShareEncoding: ScreenSharePresets.h720fps30.encoding,
+        // Awakyn: sharp by default (src/awakyn/calls/screenShareQualities.ts).
+        screenShareEncoding: screenShareQualities([0, 0])[DEFAULT_SCREEN_SHARE_CHOICE].encoding,
       },
     });
 
@@ -254,7 +262,9 @@ class Voice {
           .setMicrophoneEnabled(this.#settings.micOn)
           .then((track) => {
             this.#settings.micOn = track != null;
-          });
+          })
+          // Awakyn: a refused microphone is reported to the room (MediaDevicesError); keep it out of unhandled failures.
+          .catch((error) => console.error("Couldn't turn the microphone on:", error));
       for (const p of room.remoteParticipants.values()) {
         const screenShareTrack = p.getTrackPublication(
           Track.Source.ScreenShare,
@@ -424,56 +434,8 @@ class Voice {
   getEnabledScreenShareQualities(): Partial<
     Record<ScreenShareQualityName, ScreenShareQuality>
   > {
-    // Always enable low
-    const qualities: Partial<
-      Record<ScreenShareQualityName, ScreenShareQuality>
-    > = {
-      low: {
-        name: "low",
-        resolution: ScreenSharePresets.h720fps30.resolution,
-        fullName: `720p 30FPS`,
-        contentHint: "motion",
-        encoding: ScreenSharePresets.h720fps30.encoding,
-      },
-    };
-
-    const limit = this.limits().video_resolution;
-
-    // TODO: Add more resolutions to stream from if they're enabled. May tie into premium users in the future?
-    if (
-      (limit[0] === 0 || limit[0] >= 1920) &&
-      (limit[1] === 0 || limit[1] >= 1080)
-    ) {
-      qualities.high = {
-        name: "high",
-        resolution: ScreenSharePresets.h1080fps30.resolution,
-        fullName: `1080p 30FPS`,
-        contentHint: "motion",
-        encoding: ScreenSharePresets.h1080fps30.encoding,
-      };
-      const originalResolution = ScreenSharePresets.original.resolution;
-      originalResolution.frameRate = 5;
-      originalResolution.aspectRatio = 0;
-
-      const limit = this.limits().video_resolution;
-      originalResolution.width = limit[0];
-      originalResolution.height = limit[1];
-      // If both resolutions are limited, set aspect ratio
-      if (originalResolution.height !== 0 && originalResolution.width !== 0) {
-        originalResolution.aspectRatio =
-          originalResolution.width / originalResolution.height;
-      }
-
-      qualities.text = {
-        name: "text",
-        resolution: originalResolution,
-        fullName: `Source 5FPS`,
-        contentHint: "text",
-        encoding: ScreenSharePresets.original.encoding,
-      };
-    }
-
-    return qualities;
+    // Awakyn: every choice is offered, sized to the server's limit; sharp comes first.
+    return screenShareQualities(this.limits().video_resolution as VideoLimit);
   }
 
   async toggleScreenshare() {
@@ -520,12 +482,13 @@ class Voice {
       try {
         const chosenQuality =
           this.getEnabledScreenShareQualities()[
-            this.#settings.screenShareQuality || "low"
+            this.#settings.screenShareQuality || DEFAULT_SCREEN_SHARE_CHOICE
           ];
         const localTrack = await room.localParticipant.setScreenShareEnabled(
           true,
           {
             resolution: chosenQuality?.resolution,
+            contentHint: chosenQuality?.contentHint,
             audio: {
               autoGainControl: false,
               echoCancellation: false,
@@ -534,7 +497,10 @@ class Voice {
               restrictOwnAudio: true,
             },
           },
-          { screenShareEncoding: chosenQuality?.encoding },
+          {
+            screenShareEncoding: chosenQuality?.encoding,
+            degradationPreference: chosenQuality?.degradationPreference,
+          },
         );
 
         const screenAudioTrack = room.localParticipant.getTrackPublication(
@@ -561,7 +527,8 @@ class Voice {
             qualityName: ScreenShareQualityName,
             audio: boolean,
           ) => {
-            const quality = qualities[qualityName] || qualities.low!;
+            const quality =
+              qualities[qualityName] || qualities[DEFAULT_SCREEN_SHARE_CHOICE]!;
 
             if (localTrack.videoTrack) {
               await localTrack.videoTrack.applyScreenShareConstraints(
@@ -575,6 +542,12 @@ class Voice {
                 },
                 quality.encoding,
               );
+              await localTrack.videoTrack.setDegradationPreference(
+                quality.degradationPreference,
+              );
+              await localTrack.videoTrack.mediaStreamTrack.applyConstraints(
+                captureLimits(quality),
+              );
               if (!audio && screenAudioTrack?.track) {
                 room.localParticipant.unpublishTrack(screenAudioTrack.track);
               }
@@ -584,7 +557,7 @@ class Voice {
 
           if (screenPickerQualityName) {
             callback(
-              screenPickerQualityName || "low",
+              screenPickerQualityName || DEFAULT_SCREEN_SHARE_CHOICE,
               screenPickerAudio || false,
             );
           } else if (this.#settings.screenShareQualityAsk) {
@@ -619,7 +592,7 @@ class Voice {
               });
             } else {
               callback(
-                this.#settings.screenShareQuality || "low",
+                this.#settings.screenShareQuality || DEFAULT_SCREEN_SHARE_CHOICE,
                 this.#settings.screenShareAudio,
               );
             }

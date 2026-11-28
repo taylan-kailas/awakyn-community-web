@@ -28,6 +28,7 @@ import MdPersonAdd from "@material-design-icons/svg/outlined/person_add.svg?comp
 import MdSettings from "@material-design-icons/svg/outlined/settings.svg?component-solid";
 
 import MdKeep from "../../svg/keep.svg?component-solid";
+import { showsCallButton } from "../../awakyn/calls/callButton";
 import { HeaderIcon } from "../common/CommonHeader";
 
 import { canIHasSidebar, SidebarState } from "./text/TextChannel";
@@ -141,7 +142,13 @@ export function ChannelHeader(props: Props) {
 
       <Spacer />
 
-      <Show when={props.channel.isVoice && !voice.showCard(props.channel)}>
+      <Show
+        when={showsCallButton({
+          isVoice: props.channel.isVoice,
+          channelId: props.channel.id,
+          inCallId: voice.channel()?.id,
+        })}
+      >
         <IconButton
           onPress={() => voice.connect(props.channel)}
           use:floating={{
