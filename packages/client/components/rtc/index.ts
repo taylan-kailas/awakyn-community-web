@@ -1,3 +1,4 @@
+import { firmCaptureSize } from "../../src/awakyn/calls/screenCapture";
 import { getVirtmic } from "./virtualMic";
 
 export { useVoice, VoiceContext } from "./state";
@@ -9,15 +10,9 @@ export { stoatSinkName } from "./virtualMic";
 const originalMediaCall = navigator.mediaDevices.getDisplayMedia;
 
 navigator.mediaDevices.getDisplayMedia = async function (opts) {
-  // Hard overwrite the track constraints so that we -never ever- get a track
-  // that is over 720p when requesting a new video track
+  // Awakyn: capture at the chosen quality's size instead of Stoat's forced 640x480 at 5 FPS.
   if (opts && opts.video && typeof opts.video === "object") {
-    opts.video = {
-      ...opts.video,
-      frameRate: { ideal: 5, max: 5 },
-      width: { ideal: 640, max: 640 },
-      height: { ideal: 480, max: 480 },
-    };
+    opts.video = firmCaptureSize(opts.video);
   }
 
   const stream: MediaStream = await originalMediaCall.call(this, opts);
